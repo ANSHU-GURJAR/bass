@@ -226,9 +226,17 @@ body[data-fx=low] .card,body[data-fx=low] .nav{backdrop-filter:none;-webkit-back
 body[data-fx=low] .card::before,body[data-fx=low] .card::after{display:none}
 body[data-fx=low] .bgfx .grad,body[data-fx=low] .orb,body[data-fx=low] .grid{animation:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}#boot{display:none}.floorw{display:none}}
+
+/* ---------- smooth-performance overrides (heavy effects removed) ---------- */
+.card,.nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:rgba(14,18,34,.82)!important}
+.card::before,.card::after{display:none!important}
+.floorw,.vign{display:none!important}
+.orb{opacity:.75!important}
+h1{animation:none!important}
+.grid{animation:none!important}
 </style>
 </head>
-<body data-fx="high">
+<body data-fx="med">
 <div class="bgfx" id="bgfx" aria-hidden="true">
  <div class="grad"></div>
  <div class="orbs"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><i class="orb o4"></i></div>
@@ -486,7 +494,7 @@ function buildChain(c){
  /* auto headroom stage: sits before the EQ/bass filters so they never overload */
  const head=c.createGain();mrg.connect(head);let prev=head;all.forEach(f=>{prev.connect(f);prev=f});
  const boost=c.createGain(),comp=c.createDynamicsCompressor(),lim=c.createDynamicsCompressor(),shaper=c.createWaveShaper();
- shaper.oversample='4x';
+ shaper.oversample='2x';
  prev.connect(boost);boost.connect(comp);comp.connect(lim);lim.connect(shaper);
  let softOn=null;
  function apply(s,tc){
@@ -520,7 +528,7 @@ const Engine={ctx:null,chain:null,bus:null,dry:null,wet:null,master:null,anMain:
    const dry=this.dry=c.createGain(),wet=this.wet=c.createGain(),master=this.master=c.createGain();
    bus.connect(dry);bus.connect(ch.input);ch.output.connect(wet);dry.connect(master);wet.connect(master);
    const mk=n=>{const a=c.createAnalyser();a.fftSize=n;return a};
-   this.anMain=mk(8192);this.anMain.minDecibels=-90;this.anMain.maxDecibels=-10;
+   this.anMain=mk(4096);this.anMain.minDecibels=-90;this.anMain.maxDecibels=-10;
    this.anL=mk(1024);this.anR=mk(1024);this.anPre=mk(1024);
    ch.boost.connect(this.anPre);
    const spl=c.createChannelSplitter(2);master.connect(spl);spl.connect(this.anL,0);spl.connect(this.anR,1);
@@ -717,27 +725,27 @@ addEventListener('scroll',()=>{if(tiltCard){untilt(tiltCard);tiltCard=null}},{pa
 document.addEventListener('pointerleave',()=>{if(tiltCard){untilt(tiltCard);tiltCard=null}});
 
 /* ================= performance tiers ================= */
-const TIERS={high:{bars:192,ring:48,parts:70,dpr:2},med:{bars:128,ring:28,parts:36,dpr:1.5},low:{bars:64,ring:12,parts:16,dpr:1}};
-const Perf=Object.assign({tier:'high',auto:true,tilt:true},TIERS.high);
+const TIERS={high:{bars:96,ring:24,parts:40,dpr:1.5},med:{bars:64,ring:14,parts:24,dpr:1},low:{bars:48,ring:8,parts:12,dpr:1}};
+const Perf=Object.assign({tier:'med',auto:true,tilt:true},TIERS.med);
 Perf.set=function(t){this.tier=t;Object.assign(this,TIERS[t]);this.tilt=t!=='low'&&!COARSE&&!REDUCED;document.body.dataset.fx=t;Views.forEach(v=>fit(v.c))};
-function detectTier(){const m=navigator.deviceMemory||4,c=navigator.hardwareConcurrency||4;if(REDUCED||m<=2||c<=2)return'low';if(COARSE||innerWidth<700||m<=4||c<=4)return'med';return'high'}
+function detectTier(){const m=navigator.deviceMemory||4,c=navigator.hardwareConcurrency||4;if(REDUCED||m<=2||c<=2)return'low';return'med'}
 function applyFx(){Perf.auto=settings.fx==='auto';Perf.set(Perf.auto?detectTier():settings.fx)}
 let slow=0,frames=0;
-function perfWatch(dt){frames++;if(!Perf.auto||Perf.tier==='low'||frames<150||dt>120)return;if(dt>38)slow++;else slow=Math.max(0,slow-2);if(slow>90){slow=0;Perf.set(Perf.tier==='high'?'med':'low');toast('Visual effects reduced for smoother performance.');refreshAll()}}
+function perfWatch(dt){frames++;if(!Perf.auto||Perf.tier==='low'||frames<150||dt>120)return;if(dt>55)slow++;else slow=Math.max(0,slow-2);if(slow>90){slow=0;Perf.set(Perf.tier==='high'?'med':'low');toast('Visual effects reduced for smoother performance.');refreshAll()}}
 
 /* ================= meters markup ================= */
 $$('.lrmount').forEach(m=>{m.innerHTML=['L','R'].map(ch=>'<div class="lrrow"><b>'+ch+'</b><div class="mbar"><div class="mfill" data-m="'+ch+'"></div></div><span data-db="'+ch+'">−∞ dB</span></div>').join('')});
 const dbOf=x=>20*Math.log10(Math.max(x,1e-5));
+const MF={L:$$('[data-m="L"]'),R:$$('[data-m="R"]')},MD={L:$$('[data-db="L"]'),R:$$('[data-db="R"]')};
 function updateMeters(){
  [['L',V.hL],['R',V.hR]].forEach(([ch,v])=>{
-  const db=dbOf(v),p=clamp((db+60)/60,0,1);
-  $$('[data-m="'+ch+'"]').forEach(e=>e.style.clipPath='inset(0 '+((1-p)*100).toFixed(1)+'% 0 0)');
-  $$('[data-db="'+ch+'"]').forEach(e=>setTxt(e,v<1e-4?'−∞ dB':db.toFixed(1)+' dB'));
+  const db=dbOf(v),p=clamp((db+60)/60,0,1),cp='inset(0 '+((1-p)*100).toFixed(1)+'% 0 0)',tx=v<1e-4?'−∞ dB':db.toFixed(1)+' dB';
+  MF[ch].forEach(e=>e.style.clipPath=cp);MD[ch].forEach(e=>setTxt(e,tx));
  });
 }
 
 /* ================= analysis / sampling (real AnalyserNode data) ================= */
-const V={freq:new Uint8Array(4096),time:new Uint8Array(8192).fill(128),L:0,R:0,hL:0,hR:0,rms:0,lv:0,pre:0,post:0,red:0,bass:0,eB:0,eM:0,eH:0,bavg:0,beatE:0,beatAt:0,beatN:0,bn:new Float32Array(192),clipUntil:0,sigAt:0,live:false};
+const V={freq:new Uint8Array(2048),time:new Uint8Array(4096).fill(128),L:0,R:0,hL:0,hR:0,rms:0,lv:0,pre:0,post:0,red:0,bass:0,eB:0,eM:0,eH:0,bavg:0,beatE:0,beatAt:0,beatN:0,bn:new Float32Array(192),clipUntil:0,sigAt:0,live:false};
 const bufL=new Float32Array(1024),bufR=new Float32Array(1024),bufP=new Float32Array(1024);
 function lvl(an,buf){an.getFloatTimeDomainData(buf);let pk=0,s=0;for(let i=0;i<buf.length;i++){const v=buf[i],a=v<0?-v:v;if(a>pk)pk=a;s+=v*v}return[pk,Math.sqrt(s/buf.length)]}
 function bandVals(n,out){
@@ -940,7 +948,7 @@ function dWaveLR(g,w,h){
   g.beginPath();for(let i=0;i<1024;i+=2){const x=i/1023*w,y=y0-clamp(b[i],-1,1)*amp;i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();g.shadowBlur=0;
   g.fillStyle='#8d96bd';g.font='700 11px "Segoe UI",system-ui';g.textAlign='left';g.fillText(lab,6,y0-amp+10)});
 }
-/* 2-D spectrum with hundreds of bars, peaks, reflection and audio-driven particles */
+/* 2-D spectrum with bars, peaks, reflection and audio-driven particles */
 const SP={v:new Float32Array(192),pk:new Float32Array(192)};
 function dSpec(g,w,h,now,c){
  const n=Perf.bars,bw=w/n,base=Math.round(h*.78),mh=base-6,gw=Math.max(bw*.74,.8),pts=c._pt||(c._pt=[]);
@@ -1063,6 +1071,7 @@ addEventListener('resize',bgSize);bgSize();
 
 function loop(now){
  requestAnimationFrame(loop);
+ if(now-(loop.last||0)<28)return;loop.last=now; /* ~30 fps cap for smooth, light rendering */
  const dt=Math.min(100,now-(loop.t||now));loop.t=now;
  perfWatch(dt);sample(now,dt);updateMeters();updateBanner(now);bgVars(dt);
  for(const v of Views){if(v.sec!==active)continue;const g=prep(v.c);if(g)v.fn(g,v.c._w,v.c._h,now,v.c)}
